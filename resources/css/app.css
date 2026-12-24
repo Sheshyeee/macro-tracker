@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
 @import "tailwindcss";
 
 @import "tw-animate-css";
@@ -9,8 +11,8 @@
 
 @theme {
     --font-sans:
-        -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-        sans-serif;
+        "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, Helvetica, Arial, sans-serif;
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -86,7 +88,7 @@
     --chart-4: oklch(0.828 0.189 84.429);
     --chart-5: oklch(0.769 0.188 70.08);
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
+    --sidebar: #f5f3f7;
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
     --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -97,38 +99,38 @@
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --background: #1c1736;
+    --foreground: #f6f4ff;
+    --card: #262047;
+    --card-foreground: #f6f4ff;
+    --popover: #262047;
+    --popover-foreground: #f6f4ff;
+    --primary: #ec5f9f;
+    --primary-foreground: #ffffff;
+    --secondary: #322a5a;
+    --secondary-foreground: #f6f4ff;
+    --muted: #2c2551;
+    --muted-foreground: #a9a3c4;
+    --accent: #3a2d62;
+    --accent-foreground: #ffffff;
     --destructive: oklch(0.396 0.141 25.723);
     --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: oklch(0.439 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.985 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: oklch(0.439 0 0);
+    --border: #383060;
+    --input: #383060;
+    --ring: #ec5f9f;
+    --chart-1: #ec5f9f;
+    --chart-2: #9b6ee8;
+    --chart-3: #5fbf8f;
+    --chart-4: #f5a04c;
+    --chart-5: #6f7ff0;
+    --sidebar: #1f193b;
+    --sidebar-foreground: #cbc6e0;
+    --sidebar-primary: #ec5f9f;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #3a2d62;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #383060;
+    --sidebar-ring: #ec5f9f;
 }
 
 @layer base {

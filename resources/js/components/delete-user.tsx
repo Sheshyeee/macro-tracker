@@ -1,5 +1,6 @@
 import { useForm, usePage } from "@inertiajs/react";
 import { useState } from "react";
+import { toast } from "sonner";
 import Heading from "@/components/heading";
 import InputError from "@/components/input-error";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,16 @@ export default function DeleteUser() {
         send.post("/settings/profile/delete-code", {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => setSent(true),
+            onSuccess: () => {
+                setSent(true);
+                toast.success("Code sent", {
+                    description: `Check ${user.email}.`,
+                });
+            },
+            onError: (errors) =>
+                toast.error("Couldn't send the code", {
+                    description: Object.values(errors)[0],
+                }),
         });
 
     const change = (value: boolean) => {
@@ -75,6 +85,18 @@ export default function DeleteUser() {
                                 if (sent) {
                                     confirm.delete("/settings/profile", {
                                         preserveScroll: true,
+                                        onSuccess: () =>
+                                            toast.success("Account deleted"),
+                                        onError: (errors) =>
+                                            toast.error(
+                                                "Couldn't delete your account",
+                                                {
+                                                    description:
+                                                        Object.values(
+                                                            errors,
+                                                        )[0],
+                                                },
+                                            ),
                                     });
                                 } else {
                                     sendCode();

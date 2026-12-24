@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -78,6 +79,7 @@ export function EditMeal({
             });
             if (!res.ok) throw new Error();
             const data: { items: Item[] } = await res.json();
+            if (!data.items.length) throw new Error();
             // The API gives values per 100 g, so convert them to this portion
             setRows((list) => [
                 ...list,
@@ -93,8 +95,14 @@ export function EditMeal({
                 ),
             ]);
             setTyped("");
+            toast.success("Food added to the list", {
+                description: "Press Save changes to keep it.",
+            });
         } catch {
             setError("Could not estimate that food. Please try again.");
+            toast.error("Couldn't add that food", {
+                description: "Please try again.",
+            });
         }
         setBusy(false);
     };
@@ -106,8 +114,16 @@ export function EditMeal({
             { type, items: rows.map(toItem) },
             {
                 preserveScroll: true,
-                onSuccess: onClose,
-                onError: (errors) => setError(Object.values(errors)[0]),
+                onSuccess: () => {
+                    toast.success("Entry updated");
+                    onClose();
+                },
+                onError: (errors) => {
+                    setError(Object.values(errors)[0]);
+                    toast.error("Couldn't update the entry", {
+                        description: Object.values(errors)[0],
+                    });
+                },
                 onFinish: () => setBusy(false),
             },
         );

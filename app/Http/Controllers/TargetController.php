@@ -92,6 +92,33 @@ class TargetController extends Controller
         $profile['weights'] = $weights->sortKeys()->values()->take(-100)->values()->all();
         $profile['weight'] = end($profile['weights'])['kg'];
 
+        $profile = $this->applySafetyRules($profile);
+
+        $this->save($request, $profile, $request->user()->daily_kcal_target);
+
+        return back();
+    }
+
+    public function deleteWeight(Request $request, string $date)
+    {
+        $profile = $this->profile($request);
+        $weights = collect($profile['weights'] ?? [])->reject(fn ($entry) => $entry['date'] === $date)->values()->all();
+
+        $profile['weights'] = $weights;
+
+        // Go back to the latest remaining entry. With none left, keep the current weight
+        if ($weights) {
+            $profile['weight'] = end($weights)['kg'];
+            $profile = $this->applySafetyRules($profile);
+        }
+
+        $this->save($request, $profile, $request->user()->daily_kcal_target);
+
+        return back();
+    }
+
+    private function applySafetyRules(array $profile): array
+    {
         // If the new weight makes weight loss unsafe, stop losing
         if (($profile['goal'] ?? '') === 'lose' && isset($profile['height']) && $profile['weight'] / (($profile['height'] / 100) ** 2) < 18.5) {
             $profile['goal'] = 'maintain';
@@ -103,9 +130,7 @@ class TargetController extends Controller
             $profile['goal_style'] = 'moderate';
         }
 
-        $this->save($request, $profile, $request->user()->daily_kcal_target);
-
-        return back();
+        return $profile;
     }
 
     private function profile(Request $request): array

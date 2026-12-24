@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ScannerController;
 use App\Http\Controllers\TargetController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\FoodController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Middleware\EnsureOnboarded;
 
@@ -40,6 +41,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/body', [TargetController::class, 'edit']);
     Route::put('settings/body', [TargetController::class, 'update']);
     Route::post('settings/body/weight', [TargetController::class, 'weight']);
+
+    Route::inertia('foods', 'add-food');
+    Route::post('foods/lookup', [FoodController::class, 'lookup'])->middleware('throttle:20,1');
+
+    Route::delete('settings/body/weight/{date}', [TargetController::class, 'deleteWeight'])
+        ->where('date', '\d{4}-\d{2}-\d{2}');
 });
 
 require __DIR__ . '/settings.php';

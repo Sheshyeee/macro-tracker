@@ -1,5 +1,6 @@
 import { useForm, usePage } from "@inertiajs/react";
 import type { FormEvent } from "react";
+import { toast } from "sonner";
 import InputError from "@/components/input-error";
 
 export default function AccountEmail() {
@@ -9,7 +10,17 @@ export default function AccountEmail() {
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.transform((data) => ({ ...data, name: user.name }));
-        form.patch("/settings/profile", { preserveScroll: true });
+        form.patch("/settings/profile", {
+            preserveScroll: true,
+            onSuccess: () =>
+                toast.success("Email updated", {
+                    description: "Check your new address to verify it.",
+                }),
+            onError: (errors) =>
+                toast.error("Couldn't update your email", {
+                    description: Object.values(errors)[0],
+                }),
+        });
     };
 
     return (

@@ -14,20 +14,26 @@ class DashboardController extends Controller
         $date = $request->validate(['date' => ['nullable', 'date_format:Y-m-d']])['date'] ?? null;
         $day = $date ? Carbon::parse($date) : now();
         $user = $request->user();
+        $start = $day->copy()->startOfWeek(Carbon::SUNDAY);
 
-        $week = Meal::where('user_id', $user->id)
-            ->whereBetween('eaten_at', [$day->copy()->startOfWeek(Carbon::SUNDAY), $day->copy()->endOfWeek(Carbon::SATURDAY)])
+        // Last week + this week
+        $records = Meal::where('user_id', $user->id)
+            ->whereBetween('eaten_at', [$start->copy()->subWeek(), $start->copy()->addDays(6)->endOfDay()])
             ->orderBy('eaten_at')
-            ->get()
-            ->filter(fn($m) => $m->items !== []); // skip "skipped" marks
+            ->get();
+
+        // Keyed by date; the page picks which week each date belongs to
+        $totals = (object) $records
+            ->groupBy(fn($m) => $m->eaten_at->toDateString())
+            ->map(fn($meals) => (int) round($meals->sum(fn($m) => collect($m->items)->sum('kcal'))))
+            ->all();
 
         return Inertia::render('dashboard', [
             'date' => $date,
-            'meals' => $week->filter(fn($m) => $m->eaten_at->isSameDay($day))->values(),
-            'weekTotals' => (object) $week
-                ->groupBy(fn($m) => $m->eaten_at->toDateString())
-                ->map(fn($meals) => (int) round($meals->sum(fn($m) => collect($m->items)->sum('kcal'))))
-                ->all(),
+            // Includes skipped meals (empty items) so the page can show "Skip"
+            'meals' => $records->filter(fn($m) => $m->eaten_at->isSameDay($day))->values(),
+            'weekTotals' => $totals,
+            'previousTotals' => $totals,
             'target' => $user->daily_kcal_target,
             'macros' => (object) collect(json_decode($user->body_profile ?? '[]', true))->only(['protein', 'carbs', 'fat'])->all(),
         ]);

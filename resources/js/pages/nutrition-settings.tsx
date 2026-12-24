@@ -1,5 +1,16 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
+import {
+    LogOut,
+    Monitor,
+    Moon,
+    Save,
+    Sun,
+    Trash2,
+    Calculator,
+    UserRound,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -9,7 +20,10 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { useAppearance } from "@/hooks/use-appearance";
 import { useUnsavedWarning } from "@/hooks/use-unsaved-warning";
+import { logout } from "@/routes";
+import { MobileHeader } from "@/components/mobile-header";
 import AccountEmail from "@/components/account-email";
 import DeleteUser from "@/components/delete-user";
 type Profile = {
@@ -38,11 +52,22 @@ type Profile = {
 };
 
 const card =
-    "space-y-4 rounded-2xl border border-[#eadfbd] bg-white p-5 shadow-sm";
+    "@container space-y-4 rounded-[28px] bg-white p-5 shadow-[0_10px_30px_rgba(60,40,90,0.06)] sm:p-6 dark:bg-[#262047] dark:shadow-none";
+const muted = "text-xs text-[#7d7994] dark:text-[#a9a3c4]";
+// 16px text on phones stops iOS from zooming into a focused box
 const field =
-    "mt-1 w-full rounded-xl border border-[#eadfbd] bg-[#f5ecd3] px-3 py-2 font-normal";
-const button =
-    "w-full rounded-xl bg-[#520066] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50";
+    "mt-1.5 block h-11 w-full min-w-0 rounded-2xl border border-transparent bg-[#f5f3f7] px-3 text-base font-semibold text-[#1f1a3d] outline-none placeholder:font-normal placeholder:text-[#7d7994] focus:border-[#ee5b8c] md:text-sm dark:bg-[#322a5a] dark:text-[#f6f4ff] dark:placeholder:text-[#a9a3c4]";
+const labelText = "block text-xs font-bold text-[#7d7994] dark:text-[#a9a3c4]";
+const track = "grid grid-cols-3 gap-1 rounded-full bg-[#f5f3f7] p-1.5 dark:bg-[#322a5a]";
+const idle = "text-[#7d7994] dark:text-[#a9a3c4]";
+const primary =
+    "flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#ee5b8c] px-5 py-3 text-sm font-bold text-white shadow-[0_10px_24px_rgba(238,91,140,0.3)] disabled:opacity-50 disabled:shadow-none";
+
+const themes = [
+    { value: "light", label: "Light", icon: Sun },
+    { value: "dark", label: "Twilight", icon: Moon },
+    { value: "system", label: "Auto", icon: Monitor },
+] as const;
 const today = () =>
     new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
         .toISOString()
@@ -114,6 +139,7 @@ export default function NutritionSettings({
     profile: Profile;
 }) {
     const { user } = usePage().props.auth;
+    const { appearance, updateAppearance } = useAppearance();
     const form = useForm({
         name: user.name,
         sex: profile.sex ?? "female",
@@ -143,11 +169,18 @@ export default function NutritionSettings({
     });
     const log = useForm({ kg: "", date: today() });
     const unsaved = useUnsavedWarning(form.isDirty);
+    const removal = useForm({});
+    // Date of the weight entry waiting for a delete confirmation
+    const [removing, setRemoving] = useState<string | null>(null);
 
     // Errors show beside the button that was pressed
     const [pressed, setPressed] = useState<"calculate" | "save">("calculate");
 
-    const save = (auto: boolean, onSuccess?: () => void) => {
+    const save = (
+        auto: boolean,
+        message = "Changes saved",
+        onSuccess?: () => void,
+    ) => {
         // An empty exercise box means none
         form.transform((data) => ({
             ...data,
@@ -158,14 +191,24 @@ export default function NutritionSettings({
         form.put("/settings/body", {
             preserveScroll: true,
             preserveState: "errors",
-            onSuccess,
-            onError: () => unsaved.stay(), // close the dialog so the errors are visible
+            onSuccess: () => {
+                toast.success(message);
+                onSuccess?.();
+            },
+            onError: (errors) => {
+                toast.error("Couldn't save your changes", {
+                    description: Object.values(errors)[0],
+                });
+                unsaved.stay(); // close the dialog so the errors are visible
+            },
         });
     };
 
     const saveAndLeave = () => {
         const visit = unsaved.pending;
-        if (visit) save(form.data.auto, () => unsaved.leave(visit));
+        if (visit) {
+            save(form.data.auto, "Changes saved", () => unsaved.leave(visit));
+        }
     };
 
     const addWeight = (e: FormEvent) => {
@@ -173,6 +216,21 @@ export default function NutritionSettings({
         log.post("/settings/body/weight", {
             preserveScroll: true,
             preserveState: "errors",
+            onSuccess: () => toast.success("Weight logged"),
+            onError: (errors) =>
+                toast.error("Couldn't log your weight", {
+                    description: Object.values(errors)[0],
+                }),
+        });
+    };
+
+    const deleteWeight = () => {
+        removal.delete(`/settings/body/weight/${removing}`, {
+            preserveScroll: true,
+            preserveState: "errors",
+            onSuccess: () => toast.success("Weight entry deleted"),
+            onError: () => toast.error("Couldn't delete that entry"),
+            onFinish: () => setRemoving(null),
         });
     };
 
@@ -206,11 +264,17 @@ export default function NutritionSettings({
         fat: "e.g. 60",
     };
 
-    const input = (key: Key, label: string, type = "number") => (
-        <label className="block text-sm font-semibold">
-            {label}
+    const input = (
+        key: Key,
+        label: string,
+        type = "number",
+        tone = "",
+    ) => (
+        <label className="flex min-w-0 flex-col justify-end">
+            <span className={`${labelText} ${tone}`}>{label}</span>
             <input
                 type={type}
+                inputMode={type === "number" ? "decimal" : undefined}
                 step="any"
                 value={form.data[key]}
                 placeholder={examples[key]}
@@ -234,8 +298,8 @@ export default function NutritionSettings({
         label: string,
         options: string[][],
     ) => (
-        <label className="block text-sm font-semibold">
-            {label}
+        <label className="flex min-w-0 flex-col justify-end">
+            <span className={labelText}>{label}</span>
             <select
                 value={form.data[key]}
                 onChange={(e) => form.setData(key, e.target.value)}
@@ -273,12 +337,16 @@ export default function NutritionSettings({
             : null;
 
     const errors = Object.values(form.errors).map((error) => (
-        <p key={error} role="alert" className="text-sm text-red-700">
+        <p
+            key={error}
+            role="alert"
+            className="text-sm text-red-700 dark:text-red-300"
+        >
             {error}
         </p>
     ));
     const unsavedNotice = form.isDirty && (
-        <p className="text-sm font-semibold text-amber-700">
+        <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
             You have unsaved changes.
         </p>
     );
@@ -286,337 +354,543 @@ export default function NutritionSettings({
     return (
         <>
             <Head title="Settings" />
-            <div className="min-h-full bg-[#faf6ea] p-4 text-[#2a0044]">
-                <div className="mx-auto max-w-3xl space-y-4">
-                    <div className="flex items-center justify-between">
-                        <h1 className="text-xl font-bold">Settings</h1>
-                        <Link
-                            href="/settings/profile"
-                            className="text-sm underline"
-                        >
-                            Account and password
-                        </Link>
-                    </div>
+            <div className="@container flex-1 bg-[#f5f3f7] p-4 text-[#1f1a3d] md:p-8 dark:bg-[#1c1736] dark:text-[#f6f4ff]">
+                <div
+                    className={`mx-auto max-w-5xl space-y-5 ${form.isDirty ? "max-md:pb-32" : ""}`}
+                >
+                    <MobileHeader />
 
-                    <section className={card}>
-                        <h2 className="font-bold">Profile information</h2>
-                        <div className="flex items-center gap-3">
-                            {user.avatar && (
-                                <img
-                                    src={user.avatar}
-                                    alt=""
-                                    referrerPolicy="no-referrer"
-                                    className="size-14 rounded-full"
-                                />
-                            )}
-                            <div className="flex-1">
-                                {input("name", "Full name", "text")}
-                            </div>
+                    <header className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-extrabold tracking-[0.2em] text-[#ee5b8c]">
+                                PREFERENCES
+                            </p>
+                            <h1 className="text-[26px] leading-tight font-extrabold tracking-tight">
+                                Settings &amp; goals
+                            </h1>
+                            <p className={muted}>
+                                Personalize your profile, nutrition targets, and
+                                theme.
+                            </p>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {select("sex", "Sex used in the formula", [
-                                ["female", "Female"],
-                                ["male", "Male"],
-                            ])}
-                            {input("age", "Age")}
-                            {input("height", "Height in cm")}
-                            {input("weight", "Weight in kg")}
-                        </div>
-                    </section>
+                    </header>
 
-                    <section className={card}>
-                        <h2 className="font-bold">Goal and activity</h2>
-                        <div className="grid grid-cols-3 gap-2">
-                            {Object.entries(goals).map(([value, goal]) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    aria-pressed={form.data.goal === value}
-                                    onClick={() =>
-                                        value !== form.data.goal &&
-                                        form.setData((data) => ({
-                                            ...data,
-                                            goal: value,
-                                            goal_style: goal.styles[0][0],
-                                        }))
-                                    }
-                                    className={`rounded-xl px-2 py-2 text-sm font-semibold ${form.data.goal === value ? "bg-[#520066] text-white" : "bg-[#f5ecd3]"}`}
-                                >
-                                    {goal.label}
-                                </button>
-                            ))}
-                        </div>
-                        <fieldset>
-                            <legend className="mb-2 text-sm font-semibold">
-                                {goals[form.data.goal].question}
-                            </legend>
-                            <div className="grid gap-2 sm:grid-cols-3">
-                                {goals[form.data.goal].styles.map(
-                                    ([value, title, text]) => (
+                    <div className="flex flex-col gap-5 @3xl:grid @3xl:grid-cols-2">
+                        {/* Left column. On phones both columns dissolve into one list */}
+                        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-5">
+                            <section className={card}>
+                                <div>
+                                    <h2 className="font-bold">Appearance</h2>
+                                    <p className={muted}>
+                                        Choose your preferred look
+                                    </p>
+                                </div>
+                                <div className={track}>
+                                    {themes.map((t) => (
                                         <button
-                                            key={value}
+                                            key={t.value}
                                             type="button"
                                             aria-pressed={
-                                                form.data.goal_style === value
+                                                appearance === t.value
                                             }
                                             onClick={() =>
-                                                form.setData(
-                                                    "goal_style",
-                                                    value,
-                                                )
+                                                updateAppearance(t.value)
                                             }
-                                            className={`rounded-xl border-2 p-3 text-left ${form.data.goal_style === value ? "border-[#520066] bg-white" : "border-transparent bg-[#f5ecd3]"}`}
+                                            className={`flex min-h-10 items-center justify-center gap-1.5 rounded-full text-xs font-bold ${appearance === t.value ? "bg-white text-[#ee5b8c] shadow-sm dark:bg-[#1c1736]" : idle}`}
                                         >
-                                            <span className="block text-sm font-bold">
-                                                {title}
-                                            </span>
-                                            <span className="block text-xs">
-                                                {text}
-                                            </span>
+                                            <t.icon className="size-3.5" />
+                                            {t.label}
                                         </button>
-                                    ),
+                                    ))}
+                                </div>
+                            </section>
+
+                            <section className={card}>
+                                <div className="flex items-center gap-3">
+                                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#fde6ef] text-[#ee5b8c] dark:bg-[#3a2d62]">
+                                        <UserRound className="size-4" />
+                                    </span>
+                                    <div>
+                                        <h2 className="font-bold">
+                                            Profile details
+                                        </h2>
+                                        <p className={muted}>
+                                            Used to estimate your daily energy
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-end gap-3">
+                                    {user.avatar && (
+                                        <img
+                                            src={user.avatar}
+                                            alt=""
+                                            referrerPolicy="no-referrer"
+                                            className="size-14 shrink-0 rounded-full object-cover"
+                                        />
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                        {input("name", "Full name", "text")}
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                                    <div className="col-span-3">
+                                        {select(
+                                            "sex",
+                                            "Sex used in the formula",
+                                            [
+                                                ["female", "Female"],
+                                                ["male", "Male"],
+                                            ],
+                                        )}
+                                    </div>
+                                    {input("age", "Age")}
+                                    {input("height", "Height (cm)")}
+                                    {input("weight", "Weight (kg)")}
+                                </div>
+                            </section>
+
+                            <form onSubmit={addWeight} className={card}>
+                                <h2 className="font-bold">Weight progress</h2>
+                                {toGo !== null && (
+                                    <p className="text-sm">
+                                        {toGo < 0.5
+                                            ? "You are at your goal weight."
+                                            : `${toGo.toFixed(1)} kg from your goal of ${profile.goal_weight} kg.`}
+                                    </p>
                                 )}
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="0.1"
+                                        required
+                                        aria-label="Today's weight in kg"
+                                        placeholder="Today's weight (kg)"
+                                        value={log.data.kg}
+                                        onChange={(e) =>
+                                            log.setData("kg", e.target.value)
+                                        }
+                                        className={`${field} !mt-0 flex-1`}
+                                    />
+                                    <button
+                                        disabled={log.processing}
+                                        className="h-11 shrink-0 rounded-full bg-[#f3e4fb] px-6 text-sm font-bold text-[#1f1a3d] disabled:opacity-50"
+                                    >
+                                        Log
+                                    </button>
+                                </div>
+                                {log.errors.kg && (
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-red-700 dark:text-red-300"
+                                    >
+                                        {log.errors.kg}
+                                    </p>
+                                )}
+                                {weights
+                                    .slice(-7)
+                                    .reverse()
+                                    .map((w) => (
+                                        <p
+                                            key={w.date}
+                                            className="flex items-center gap-3 border-b border-[#ece9f1] pb-2 text-sm last:border-b-0 last:pb-0 dark:border-[#383060]"
+                                        >
+                                            <span>
+                                                {new Date(
+                                                    `${w.date}T00:00:00`,
+                                                ).toLocaleDateString("en-US", {
+                                                    month: "short",
+                                                    day: "numeric",
+                                                })}
+                                            </span>
+                                            <span className="ml-auto font-semibold">
+                                                {w.kg} kg
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setRemoving(w.date)
+                                                }
+                                                aria-label={`Delete weight for ${w.date}`}
+                                                className="grid size-10 shrink-0 place-items-center rounded-full text-[#7d7994] hover:bg-[#fde6ef] hover:text-[#ee5b8c] dark:text-[#a9a3c4] dark:hover:bg-[#3a2d62]"
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </button>
+                                        </p>
+                                    ))}
+                                {!weights.length && (
+                                    <p className={muted}>
+                                        No weight logged yet.
+                                    </p>
+                                )}
+                            </form>
+
+                            {/* These override the old styles inside both components */}
+                            <div className="order-last [&>*]:!rounded-[28px] [&>*]:!border-0 [&>*]:!bg-white [&>*]:!p-5 [&>*]:!shadow-[0_10px_30px_rgba(60,40,90,0.06)] sm:[&>*]:!p-6 @3xl:order-none dark:[&>*]:!bg-[#262047] [&_button]:!min-h-11 [&_button]:!rounded-full [&_button]:!bg-[#f3e4fb] [&_button]:!text-[#1f1a3d] [&_input]:!rounded-2xl [&_input]:!border-transparent [&_input]:!bg-[#f5f3f7] dark:[&_input]:!bg-[#322a5a] dark:[&_input]:!text-[#f6f4ff]">
+                                <AccountEmail />
                             </div>
-                        </fieldset>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            {select(
-                                "routine",
-                                "Usual day, not counting workouts",
-                                [
-                                    ["sitting", "Mostly sitting"],
-                                    ["standing", "Often standing or walking"],
-                                    ["physical", "Heavy physical work"],
-                                ],
-                            )}
-                            {select("exercise", "Main exercise", [
-                                ["none", "No regular exercise"],
-                                ["light", "Light activity"],
-                                ["strength", "Strength training"],
-                                ["cardio", "Cardio"],
-                                ["mixed", "Strength and cardio"],
-                                ["intense", "Intense training"],
-                            ])}
-                            {input("days", "Exercise days per week")}
-                            {input("minutes", "Active minutes per session")}
-                            {input(
-                                "goal_weight",
-                                "Goal weight in kg, optional",
-                            )}
-                            {input("body_fat", "Body fat %, optional")}
-                            {form.data.goal === "gain" &&
-                                select(
-                                    "experience",
-                                    "How long have you been lifting weights?",
-                                    [
-                                        [
-                                            "beginner",
-                                            "Just starting, or under 1 year",
-                                        ],
-                                        ["intermediate", "1 to 3 years"],
-                                        ["advanced", "More than 3 years"],
-                                    ],
-                                )}
-                            {select("diet", "Food preference", [
-                                ["balanced", "Balanced"],
-                                [
-                                    "high_carb",
-                                    "More carbs, such as rice and bread",
-                                ],
-                                ["low_carb", "Fewer carbs, more fat"],
-                            ])}
-                            {select(
-                                "meals",
-                                "Meals per day",
-                                ["2", "3", "4", "5", "6"].map((n) => [n, n]),
-                            )}
+                            <div
+                                className={`${card} order-last @3xl:order-none @3xl:flex-1 [&_button]:!rounded-full`}
+                            >
+                                <DeleteUser />
+                            </div>
                         </div>
-                        <label className="flex gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={form.data.plant_based}
-                                onChange={(e) =>
-                                    form.setData(
-                                        "plant_based",
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            I eat mostly plant-based
-                        </label>
-                        <label className="flex gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={form.data.special}
-                                onChange={(e) =>
-                                    form.setData("special", e.target.checked)
-                                }
-                            />
-                            I am pregnant, breastfeeding, or have a medical
-                            condition or eating disorder
-                        </label>
-                        {pressed === "calculate" && errors}
+
+                        {/* Right column */}
+                        <div className="contents @3xl:flex @3xl:min-w-0 @3xl:flex-col @3xl:gap-5">
+                            <section className={card}>
+                                <div>
+                                    <h2 className="font-bold">
+                                        Goal &amp; activity
+                                    </h2>
+                                    <p className={muted}>
+                                        What you want and how much you move
+                                    </p>
+                                </div>
+                                <div className={track}>
+                                    {Object.entries(goals).map(
+                                        ([value, goal]) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                aria-pressed={
+                                                    form.data.goal === value
+                                                }
+                                                onClick={() =>
+                                                    value !== form.data.goal &&
+                                                    form.setData((data) => ({
+                                                        ...data,
+                                                        goal: value,
+                                                        goal_style:
+                                                            goal.styles[0][0],
+                                                    }))
+                                                }
+                                                className={`min-h-10 rounded-full px-1 text-xs leading-tight font-bold ${form.data.goal === value ? "bg-[#ffb183] text-[#1f1a3d]" : idle}`}
+                                            >
+                                                {goal.label}
+                                            </button>
+                                        ),
+                                    )}
+                                </div>
+                                <fieldset>
+                                    <legend className={`${labelText} mb-2`}>
+                                        {goals[form.data.goal].question}
+                                    </legend>
+                                    <div className="grid gap-2 @md:grid-cols-3">
+                                        {goals[form.data.goal].styles.map(
+                                            ([value, title, text]) => (
+                                                <button
+                                                    key={value}
+                                                    type="button"
+                                                    aria-pressed={
+                                                        form.data.goal_style ===
+                                                        value
+                                                    }
+                                                    onClick={() =>
+                                                        form.setData(
+                                                            "goal_style",
+                                                            value,
+                                                        )
+                                                    }
+                                                    className={`rounded-2xl border-2 p-3 text-left ${form.data.goal_style === value ? "border-[#ee5b8c] bg-[#fde6ef] dark:bg-[#3a2d62]" : "border-transparent bg-[#f5f3f7] dark:bg-[#322a5a]"}`}
+                                                >
+                                                    <span className="block text-sm font-bold">
+                                                        {title}
+                                                    </span>
+                                                    <span
+                                                        className={`block ${muted}`}
+                                                    >
+                                                        {text}
+                                                    </span>
+                                                </button>
+                                            ),
+                                        )}
+                                    </div>
+                                </fieldset>
+                                <div className="grid gap-3 @sm:grid-cols-2">
+                                    {select(
+                                        "routine",
+                                        "Usual day, not counting workouts",
+                                        [
+                                            ["sitting", "Mostly sitting"],
+                                            [
+                                                "standing",
+                                                "Often standing or walking",
+                                            ],
+                                            ["physical", "Heavy physical work"],
+                                        ],
+                                    )}
+                                    {select("exercise", "Main exercise", [
+                                        ["none", "No regular exercise"],
+                                        ["light", "Light activity"],
+                                        ["strength", "Strength training"],
+                                        ["cardio", "Cardio"],
+                                        ["mixed", "Strength and cardio"],
+                                        ["intense", "Intense training"],
+                                    ])}
+                                    {input("days", "Exercise days per week")}
+                                    {input(
+                                        "minutes",
+                                        "Active minutes per session",
+                                    )}
+                                    {input(
+                                        "goal_weight",
+                                        "Goal weight (kg), optional",
+                                    )}
+                                    {input("body_fat", "Body fat %, optional")}
+                                    {form.data.goal === "gain" && (
+                                        <div className="col-span-full">
+                                            {select(
+                                            "experience",
+                                            "How long have you been lifting weights?",
+                                            [
+                                                [
+                                                    "beginner",
+                                                    "Just starting, or under 1 year",
+                                                ],
+                                                [
+                                                    "intermediate",
+                                                    "1 to 3 years",
+                                                ],
+                                                [
+                                                    "advanced",
+                                                    "More than 3 years",
+                                                ],
+                                            ],
+                                        )}
+                                        </div>
+                                    )}
+                                    {select("diet", "Food preference", [
+                                        ["balanced", "Balanced"],
+                                        [
+                                            "high_carb",
+                                            "More carbs (rice, bread)",
+                                        ],
+                                        ["low_carb", "Fewer carbs, more fat"],
+                                    ])}
+                                    {select(
+                                        "meals",
+                                        "Meals per day",
+                                        ["2", "3", "4", "5", "6"].map((n) => [
+                                            n,
+                                            n,
+                                        ]),
+                                    )}
+                                </div>
+                                <label className="flex items-start gap-3 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.plant_based}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "plant_based",
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="mt-0.5 size-4 shrink-0 accent-[#ee5b8c]"
+                                    />
+                                    I eat mostly plant-based
+                                </label>
+                                <label className="flex items-start gap-3 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.special}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "special",
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="mt-0.5 size-4 shrink-0 accent-[#ee5b8c]"
+                                    />
+                                    I am pregnant, breastfeeding, or have a
+                                    medical condition or eating disorder
+                                </label>
+                                {pressed === "calculate" && errors}
+                                <button
+                                    type="button"
+                                    disabled={form.processing}
+                                    onClick={() => {
+                                        setPressed("calculate");
+                                        save(true, "Target calculated and saved", () =>
+                                            document
+                                                .getElementById("targets")
+                                                ?.scrollIntoView({
+                                                    behavior: "smooth",
+                                                }),
+                                        );
+                                    }}
+                                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#f3e4fb] px-4 py-3 text-sm font-bold text-[#1f1a3d] disabled:opacity-50"
+                                >
+                                    <Calculator className="size-4 shrink-0" />
+                                    Calculate my target and save
+                                </button>
+                            </section>
+
+                            <section
+                                id="targets"
+                                className={`${card} max-md:scroll-mt-24 @3xl:flex-1`}
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="font-bold">
+                                            Daily targets
+                                        </h2>
+                                        <p className={muted}>
+                                            Macro split: {share(p)}% P ·{" "}
+                                            {share(c)}% C · {share(f)}% F
+                                        </p>
+                                    </div>
+                                    <span className="font-extrabold text-[#ee5b8c]">
+                                        {target
+                                            ? `${target.toLocaleString()} kcal`
+                                            : "Not set"}
+                                    </span>
+                                </div>
+                                <div className="flex h-2 overflow-hidden rounded-full bg-[#f0edf4] dark:bg-[#322a5a]">
+                                    <div
+                                        className="bg-[#a98bd6]"
+                                        style={{ width: `${share(p)}%` }}
+                                    />
+                                    <div
+                                        className="bg-[#ff9f4d]"
+                                        style={{ width: `${share(c)}%` }}
+                                    />
+                                    <div
+                                        className="bg-[#ee5b8c]"
+                                        style={{ width: `${share(f)}%` }}
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 @sm:grid-cols-4">
+                                    {input("kcal", "Calories")}
+                                    {input(
+                                        "protein",
+                                        "Protein (g)",
+                                        "number",
+                                        "!text-[#8c6cc4] dark:!text-[#c3a9ee]",
+                                    )}
+                                    {input(
+                                        "carbs",
+                                        "Carbs (g)",
+                                        "number",
+                                        "!text-[#d9731f] dark:!text-[#ffb183]",
+                                    )}
+                                    {input(
+                                        "fat",
+                                        "Fat (g)",
+                                        "number",
+                                        "!text-[#d63d70] dark:!text-[#ff8fb3]",
+                                    )}
+                                </div>
+                                <p className={muted}>
+                                    Want your own numbers? Type them above, then
+                                    press Save changes.
+                                </p>
+                                {Number(form.data.protein) > 0 && (
+                                    <p className="text-sm">
+                                        About{" "}
+                                        {Math.round(
+                                            Number(form.data.protein) /
+                                                Number(form.data.meals),
+                                        )}{" "}
+                                        g of protein in each of your{" "}
+                                        {form.data.meals} meals.
+                                        {result?.fiber &&
+                                            ` Aim for about ${result.fiber} g of fiber a day.`}
+                                    </p>
+                                )}
+                                {result && (
+                                    <p className={muted}>
+                                        Estimated calories to keep your weight:{" "}
+                                        {result.maintain.toLocaleString()}.
+                                        {Math.abs(weekly) >= 0.05 &&
+                                            ` Expected change: about ${Math.abs(weekly)} kg ${weekly < 0 ? "lost" : "gained"} a week.`}
+                                        {weeks !== null &&
+                                            ` Around ${weeks} weeks to your goal weight.`}{" "}
+                                        This is an estimate, not medical advice.
+                                    </p>
+                                )}
+                            </section>
+
+                            <div className="space-y-2">
+                                {pressed === "save" && errors}
+                                {unsavedNotice}
+                                <button
+                                    type="button"
+                                    disabled={form.processing || !form.isDirty}
+                                    onClick={() => {
+                                        setPressed("save");
+                                        save(form.data.auto);
+                                    }}
+                                    className={primary}
+                                >
+                                    <Save className="size-4" />
+                                    Save changes
+                                </button>
+                            </div>
+
+                            <Link
+                                href={logout()}
+                                as="button"
+                                className="order-last flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-4 text-sm font-bold shadow-sm @3xl:order-none dark:bg-[#262047]"
+                            >
+                                <LogOut className="size-4" />
+                                Sign out
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Phones: Save stays within thumb reach while there are edits */}
+                {form.isDirty && (
+                    <div className="fixed inset-x-3 bottom-3 z-20 space-y-2 rounded-[28px] bg-white p-3 shadow-[0_10px_30px_rgba(60,40,90,0.25)] md:hidden dark:bg-[#262047]">
+                        {pressed === "save" && errors}
                         {unsavedNotice}
                         <button
                             type="button"
                             disabled={form.processing}
                             onClick={() => {
-                                setPressed("calculate");
-                                save(true, () =>
-                                    document
-                                        .getElementById("targets")
-                                        ?.scrollIntoView({
-                                            behavior: "smooth",
-                                        }),
-                                );
-                            }}
-                            className={button}
-                        >
-                            Calculate my target and save
-                        </button>
-                    </section>
-
-                    <section id="targets" className={card}>
-                        <div className="flex items-center justify-between">
-                            <h2 className="font-bold">
-                                Daily calorie and macro targets
-                            </h2>
-                            <span className="rounded-full bg-[#f5ecd3] px-3 py-1 text-sm font-bold">
-                                {target
-                                    ? `${target.toLocaleString()} kcal`
-                                    : "Not set"}
-                            </span>
-                        </div>
-                        <div className="flex justify-between text-xs font-semibold">
-                            <span>Protein {share(p)}%</span>
-                            <span>Carbs {share(c)}%</span>
-                            <span>Fat {share(f)}%</span>
-                        </div>
-                        <div className="flex h-2 overflow-hidden rounded-full bg-[#f0e6cc]">
-                            <div
-                                className="bg-[#8e2f7a]"
-                                style={{ width: `${share(p)}%` }}
-                            />
-                            <div
-                                className="bg-[#c59a1f]"
-                                style={{ width: `${share(c)}%` }}
-                            />
-                            <div
-                                className="bg-[#6b3fa0]"
-                                style={{ width: `${share(f)}%` }}
-                            />
-                        </div>
-                        <p className="text-xs">
-                            Want your own numbers? Type them below, then press
-                            Save changes.
-                        </p>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                            {input("kcal", "Calories")}
-                            {input("protein", "Protein g")}
-                            {input("carbs", "Carbs g")}
-                            {input("fat", "Fat g")}
-                        </div>
-                        {Number(form.data.protein) > 0 && (
-                            <p className="text-sm">
-                                About{" "}
-                                {Math.round(
-                                    Number(form.data.protein) /
-                                        Number(form.data.meals),
-                                )}{" "}
-                                g of protein in each of your {form.data.meals}{" "}
-                                meals.
-                                {result?.fiber &&
-                                    ` Aim for about ${result.fiber} g of fiber a day.`}
-                            </p>
-                        )}
-                        {result && (
-                            <p className="text-xs">
-                                Estimated calories to keep your weight:{" "}
-                                {result.maintain.toLocaleString()}.
-                                {Math.abs(weekly) >= 0.05 &&
-                                    ` Expected change: about ${Math.abs(weekly)} kg ${weekly < 0 ? "lost" : "gained"} a week.`}
-                                {weeks !== null &&
-                                    ` Around ${weeks} weeks to your goal weight.`}{" "}
-                                This is an estimate, not medical advice.
-                            </p>
-                        )}
-                        {pressed === "save" && errors}
-                        {unsavedNotice}
-                        <button
-                            type="button"
-                            disabled={form.processing || !form.isDirty}
-                            onClick={() => {
                                 setPressed("save");
                                 save(form.data.auto);
                             }}
-                            className={button}
+                            className={primary}
                         >
+                            <Save className="size-4" />
                             Save changes
                         </button>
-                    </section>
-
-                    <form onSubmit={addWeight} className={card}>
-                        <h2 className="font-bold">Weight progress</h2>
-                        {toGo !== null && (
-                            <p className="text-sm">
-                                {toGo < 0.5
-                                    ? "You are at your goal weight."
-                                    : `${toGo.toFixed(1)} kg from your goal of ${profile.goal_weight} kg.`}
-                            </p>
-                        )}
-                        <div className="flex gap-2">
-                            <input
-                                type="number"
-                                step="0.1"
-                                required
-                                aria-label="Today's weight in kg"
-                                placeholder="Today's weight in kg, e.g. 60.5"
-                                value={log.data.kg}
-                                onChange={(e) =>
-                                    log.setData("kg", e.target.value)
-                                }
-                                className={field}
-                            />
-                            <button
-                                disabled={log.processing}
-                                className={`${button} !w-auto`}
-                            >
-                                Log
-                            </button>
-                        </div>
-                        {log.errors.kg && (
-                            <p role="alert" className="text-sm text-red-700">
-                                {log.errors.kg}
-                            </p>
-                        )}
-                        {weights
-                            .slice(-7)
-                            .reverse()
-                            .map((w) => (
-                                <p
-                                    key={w.date}
-                                    className="flex justify-between text-sm"
-                                >
-                                    <span>
-                                        {new Date(
-                                            `${w.date}T00:00:00`,
-                                        ).toLocaleDateString("en-US", {
-                                            month: "short",
-                                            day: "numeric",
-                                        })}
-                                    </span>
-                                    <span className="font-semibold">
-                                        {w.kg} kg
-                                    </span>
-                                </p>
-                            ))}
-                        {!weights.length && (
-                            <p className="text-sm">No weight logged yet.</p>
-                        )}
-                    </form>
-                    <AccountEmail />
-                    <DeleteUser />
-                </div>
+                    </div>
+                )}
             </div>
+
+            <Dialog
+                open={!!removing}
+                onOpenChange={(open) => !open && setRemoving(null)}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Delete this weight entry?</DialogTitle>
+                        <DialogDescription>
+                            The entry for {removing} will be removed. This
+                            cannot be undone.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2">
+                        <Button
+                            variant="ghost"
+                            onClick={() => setRemoving(null)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            onClick={deleteWeight}
+                            disabled={removal.processing}
+                        >
+                            {removal.processing ? "Deleting…" : "Delete"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog
                 open={!!unsaved.pending}
